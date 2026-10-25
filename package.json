@@ -1,0 +1,23 @@
+{
+  "name": "hunt-plugin",
+  "version": "1.0.0",
+  "description": "Standalone Hunt: Showdown player stats lookup based on bayouledger.com",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "serve": "node index.js server",
+    "dev": "node --watch index.js"
+  },
+  "keywords": [
+    "hunt-showdown",
+    "bayouledger",
+    "stats",
+    "game",
+    "nodejs"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}
