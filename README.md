@@ -35,11 +35,15 @@ node index.js leaderboard
 
 启动本地服务后，访问：
 
-- `http://localhost:3000/api/player?name=xxx`
-- `http://localhost:3000/api/leaderboard`
-- `http://localhost:3000/health`
+- `http://127.0.0.1:3000/api/player?name=xxx`
+- `http://127.0.0.1:3000/api/leaderboard`
+- `http://127.0.0.1:3000/health`
 
 ## API 说明
+
+默认仅监听 `127.0.0.1`。端口按命令行、`PORT`、默认值 3000 的顺序选择，仅接受 1–65535 的十进制整数。需要对外监听时可显式设置 `HUNT_HOST`（如 `HUNT_HOST=0.0.0.0 node index.js server 3000`）。服务无鉴权，请限制网络访问。
+
+玩家查询也支持 `q`。参数缺失或全为空白返回 400，未知路径返回 404，不支持的方法返回 405，上游查询异常返回 502。运行 `npm test` 使用模拟数据离线测试。
 
 ### GET /api/player?name=xxx
 
