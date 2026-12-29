@@ -34,8 +34,13 @@ async function runCli () {
   }
 
   if (cmd === 'server') {
-    const port = Number(args[1] || process.env.PORT || 3000)
-    startServer(port)
+    const port = args[1] ?? process.env.PORT ?? '3000'
+    if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+      console.error('Invalid port (expected 1-65535)')
+      process.exitCode = 1
+      return
+    }
+    startServer(Number(port), process.env.HUNT_HOST?.trim() || '127.0.0.1')
     return
   }
 
@@ -50,70 +55,72 @@ async function runCli () {
 }
 
 function sendJson (res, statusCode, payload) {
+  const body = JSON.stringify(payload, null, 2)
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type'
   })
-  res.end(JSON.stringify(payload, null, 2))
+  res.end(body)
 }
 
-function startServer (port) {
-  const server = http.createServer(async (req, res) => {
-    if (req.method === 'OPTIONS') {
-      res.writeHead(200, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type'
-      })
-      res.end()
-      return
-    }
+async function handleRequest (req, res) {
+  let url
+  try {
+    url = new URL(req.url, 'http://localhost')
+  } catch {
+    return sendJson(res, 400, { success: false, error: 'Invalid URL' })
+  }
 
-    const url = new URL(req.url, 'http://localhost')
-
-    if (req.method !== 'GET') {
-      sendJson(res, 405, { success: false, error: 'Only GET is supported' })
-      return
-    }
-
-    if (url.pathname === '/health') {
-      sendJson(res, 200, { success: true, status: 'ok' })
-      return
-    }
-
-    if (url.pathname === '/api/player') {
-      const name = url.searchParams.get('name') || url.searchParams.get('q')
-      if (!name) {
-        sendJson(res, 400, { success: false, error: 'Missing name or q parameter' })
-        return
-      }
-      try {
-        const result = await queryPlayer(name)
-        sendJson(res, 200, { success: true, data: result })
-      } catch (err) {
-        sendJson(res, 500, { success: false, error: 'Query failed', details: String(err) })
-      }
-      return
-    }
-
-    if (url.pathname === '/api/leaderboard') {
-      try {
-        const list = await queryLeaderboard()
-        sendJson(res, 200, { success: true, data: list })
-      } catch (err) {
-        sendJson(res, 500, { success: false, error: 'Leaderboard failed', details: String(err) })
-      }
-      return
-    }
-
+  if (!['/', '/health', '/api/player', '/api/leaderboard'].includes(url.pathname)) {
+    return sendJson(res, 404, { success: false, error: 'Not found' })
+  }
+  if (req.method === 'OPTIONS') {
+    return sendJson(res, 200)
+  }
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET, OPTIONS')
+    return sendJson(res, 405, { success: false, error: 'Only GET is supported' })
+  }
+  if (url.pathname === '/health') {
+    return sendJson(res, 200, { success: true, status: 'ok' })
+  }
+  if (url.pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
     res.end('Hunt Plugin Public Edition\n\nAvailable endpoints:\n- /health\n- /api/player?name=xxx\n- /api/leaderboard\n')
-  })
+    return
+  }
 
-  server.listen(port, () => {
-    console.log(`Hunt API server running on http://localhost:${port}`)
+  const player = url.pathname === '/api/player'
+  const name = url.searchParams.get('name')?.trim() || url.searchParams.get('q')?.trim()
+  if (player && !name) {
+    return sendJson(res, 400, { success: false, error: 'Missing name or q parameter' })
+  }
+
+  let data
+  try {
+    data = player ? await queryPlayer(name) : await queryLeaderboard()
+  } catch {
+    return sendJson(res, 502, { success: false, error: player ? 'Query failed' : 'Leaderboard failed' })
+  }
+  sendJson(res, 200, { success: true, data })
+}
+
+function startServer (port, host) {
+  const server = http.createServer((req, res) => {
+    handleRequest(req, res).catch(() => {
+      if (res.headersSent) return res.destroy()
+      sendJson(res, 500, { success: false, error: 'Internal server error' })
+    })
+  })
+  server.on('error', () => {
+    console.error('Unable to start HTTP server')
+    process.exitCode = 1
+  })
+  server.listen(port, host, () => {
+    const address = host.includes(':') ? `[${host}]` : host
+    console.log(`Hunt API server running on http://${address}:${port}`)
   })
 }
 

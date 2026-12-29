@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node index.js",
     "serve": "node index.js server",
-    "dev": "node --watch index.js"
+    "dev": "node --watch index.js",
+    "test": "node --test test/api.test.js"
   },
   "keywords": [
     "hunt-showdown",
